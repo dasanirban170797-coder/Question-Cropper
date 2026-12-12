@@ -40,7 +40,7 @@ def trim_y_only(img, pad=12):
     y0, y1 = max(0, rows[0]-pad), min(gray.height, rows[-1]+pad)
     return img.crop((0, y0, gray.width, y1))
 
-def crop_pdf_universal(pdf_path, out_dir):
+def crop_pdf_universal(pdf_path, out_dir, prefix="Q"):
     doc = fitz.open(pdf_path)
     all_starts=[]
     for pno in range(len(doc)): all_starts.extend(get_q_starts(doc.load_page(pno)))
@@ -48,6 +48,11 @@ def crop_pdf_universal(pdf_path, out_dir):
     page_dict = defaultdict(list)
     for s in all_starts: page_dict[s['page']].append(s)
     os.makedirs(out_dir, exist_ok=True)
+
+    # Purani files delete karo, nahi to Q_75 + Q00_1 dono aa jayega
+    for old_file in os.listdir(out_dir):
+        if old_file.endswith(".png"):
+            os.remove(os.path.join(out_dir, old_file))
 
     for s in all_starts:
         pno = s['page']
@@ -93,11 +98,14 @@ def crop_pdf_universal(pdf_path, out_dir):
         else:
             img = trim_y_only(img, 12)
         
-        img.save(f"{out_dir}/Q_{s['q']}.jpg")
+        # ✅ YAHAN CHANGE KIYA HAI - .jpg se .png kar diya
+        img.save(f"{out_dir}/{prefix}_{s['q']}.png")
 
 st.title("PDF Question Cropper")
 
 uploaded_file = st.file_uploader("Upload your PDF file", type=["pdf"])
+
+prefix = st.text_input("Rename", value="Q")
 
 if uploaded_file is not None:
     with tempfile.NamedTemporaryFile(delete=False, suffix=".pdf") as tmp_file:
@@ -107,11 +115,13 @@ if uploaded_file is not None:
     out_dir = "FINAL"
     if st.button("Crop Questions"):
         with st.spinner("Cropping questions..."):
-            crop_pdf_universal(pdf_path, out_dir)
+            clean_prefix = prefix.strip() if prefix.strip() != "" else "Q"
+            crop_pdf_universal(pdf_path, out_dir, clean_prefix)
             
             zip_path = "FINAL.zip"
             with zipfile.ZipFile(zip_path, 'w') as z:
-                for f in sorted(os.listdir(out_dir), key=lambda x: int(x.split('_')[1].split('.')[0])):
+                files = [f for f in os.listdir(out_dir) if f.startswith(clean_prefix + "_")]
+                for f in sorted(files, key=lambda x: int(x.split('_')[1].split('.')[0])):
                     z.write(os.path.join(out_dir, f), f)
             
             st.success(f"DONE {len(os.listdir(out_dir))} Qs")
